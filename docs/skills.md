@@ -129,3 +129,18 @@ Then:
 ## Latency rule
 
 Skill retrieval itself should remain local and deterministic (Room/SQLite + indexed keys). If skill selection requires an LLM over the entire catalog, the design is wrong.
+
+## External client skills versus on-device skills
+
+The ChatGPT client-side `s26-ultra-device-management` skill is a reusable
+operator workflow, separate from the Android app's local skill registry and
+the transport connector's actual tool schema. A skill archive does not add
+APK capabilities or establish that a skill has been installed in an account.
+
+Use [the device-management runbook](device-management.md) for live capability
+discovery, per-profile package inventory, UAD assessment, authorized actions,
+independent postconditions and read-only persistence monitoring. Do not
+promote an unverified route or a route that depends on bypassing access
+restrictions. Record the exact backend and verified effect, and invalidate
+cached assumptions when the runtime, schema, firmware or relevant package
+version changes.

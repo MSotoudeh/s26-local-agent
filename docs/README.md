@@ -24,6 +24,7 @@ and [HISTORY.md](HISTORY.md).
 | [control-plane.md](control-plane.md) | Remote control path through the Project IR Hub |
 | [component-options.md](component-options.md) | Primary and alternative choice per component |
 | [skills.md](skills.md) | Skill and app-specific knowledge strategy |
+| [device-management.md](device-management.md) | Client-side device-management skill, package/profile audit, outcome verification and OEM return monitoring |
 | [smart-fallback.md](smart-fallback.md) | Local vs cloud routing rules |
 | [security-privacy.md](security-privacy.md) | Privacy posture and sensitive surfaces |
 | [experiment-protocol.md](experiment-protocol.md) | How experiments are designed, measured and recorded |

@@ -108,3 +108,13 @@ Remaining hardening:
 4. stable bounded node/action identifiers;
 5. scroll/list/input reliability across multiple apps;
 6. screenshot only for surfaces unavailable to Accessibility.
+
+## Client-side device operations
+
+The control-plane architecture above describes the Project IR-native
+transport; it does not establish the tool surface or grants of every client
+connector. Discover the actual connected runtime and execution identity
+before making device changes. Use [the device-management runbook](device-management.md)
+to distinguish profile-specific package state, route failure and verified
+outcomes. The client-side skill is operational guidance, not an Android
+runtime release.

@@ -56,6 +56,14 @@ Before retry/escalation:
 
 Each side-effecting action needs an idempotency policy.
 
+Distinguish a failed execution route from an unsupported device capability.
+A connector or command error does not justify a capability-wide conclusion;
+check live schemas, actual execution identity, permissions and fresh
+postconditions. Consider only documented, authorized alternatives, and never
+route around a policy or permission denial. If the successful route is not
+known, record the effect without promoting a replacement route. See the
+[Android package-management evidence and verification runbook](device-management.md).
+
 ## Backend score
 
 A future simple scoring model can use:
