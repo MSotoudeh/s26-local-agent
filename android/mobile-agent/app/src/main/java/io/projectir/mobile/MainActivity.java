@@ -354,6 +354,23 @@ public final class MainActivity extends Activity {
         save.setOnClickListener(v -> saveConfiguration());
         box.addView(save);
 
+        Button termux = button("Allow Termux launcher (optional)");
+        termux.setOnClickListener(v -> {
+            if (checkSelfPermission(TermuxLauncher.PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+                toast("Termux permission already granted");
+                return;
+            }
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Allow the Telegram launcher?")
+                    .setMessage("Android grants broad Termux command access. This version only "
+                            + "requests the fixed private Telegram launcher for Hub shell clients. "
+                            + "Termux must also allow external apps. Revoke in Android app permissions.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Request permission", (dialog, which) ->
+                            requestPermissions(new String[]{TermuxLauncher.PERMISSION}, 41003))
+                    .show();
+        });
+        box.addView(termux);
         Button grant = button("Grant / refresh Shizuku permission");
         grant.setOnClickListener(v -> {
             try {

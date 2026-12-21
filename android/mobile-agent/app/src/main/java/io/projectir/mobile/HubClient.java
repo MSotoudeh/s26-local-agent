@@ -42,6 +42,7 @@ public final class HubClient {
     }
 
     private final ConfigStore store;
+    private final Context app;
     private final ConfigStore.Config config;
     private final String agentVersion;
     private final StateListener stateListener;
@@ -80,6 +81,7 @@ public final class HubClient {
             };
 
     public HubClient(Context context, ConfigStore.Config config, StateListener stateListener) {
+        this.app = context.getApplicationContext();
         this.store = new ConfigStore(context);
         this.config = config;
         this.token = config.token;
@@ -393,6 +395,9 @@ public final class HubClient {
 
     private JSONObject executeLocalExec(JSONObject args) throws Exception {
         String command = args.optString("command", "");
+        if (TermuxLauncher.COMMAND.equals(command)) {
+            return TermuxLauncher.request(app);
+        }
         String cwd = args.isNull("cwd") ? "" : args.optString("cwd", "");
         int timeout = Math.max(1, Math.min(args.optInt("timeout_seconds", 60), 300));
         Map<String, Object> env = new LinkedHashMap<>();
