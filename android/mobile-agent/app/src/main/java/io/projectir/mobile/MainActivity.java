@@ -356,7 +356,7 @@ public final class MainActivity extends Activity {
 
         Button termux = button("Allow Termux launcher (optional)");
         termux.setOnClickListener(v -> {
-            if (checkSelfPermission(TermuxLauncher.PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+            if (checkSelfPermission(TelegramResult.PERMISSION) == PackageManager.PERMISSION_GRANTED) {
                 toast("Termux permission already granted");
                 return;
             }
@@ -367,7 +367,7 @@ public final class MainActivity extends Activity {
                             + "Termux must also allow external apps. Revoke in Android app permissions.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Request permission", (dialog, which) ->
-                            requestPermissions(new String[]{TermuxLauncher.PERMISSION}, 41003))
+                            requestPermissions(new String[]{TelegramResult.PERMISSION}, 41003))
                     .show();
         });
         box.addView(termux);
