@@ -34,6 +34,10 @@ def validate(q):
     allowed = {
         "status": set(), "search_chats": {"query", "limit"},
         "history": {"chat", "before", "since", "until", "limit"},
+        "search_messages": {"chat", "query", "before", "since", "until", "limit"},
+        "search_contacts": {"query", "limit"},
+        "unread": {"limit"},
+        "unread_messages": {"chat", "limit"},
         "save_draft": {"chat", "text", "operation_id"},
         "send": {"chat", "text", "operation_id"},
         "reply": {"chat", "text", "operation_id", "reply_to"},
@@ -45,7 +49,7 @@ def validate(q):
     for k in allowed[a] & {"chat", "text", "operation_id", "reply_to", "query"}:
         if not isinstance(q.get(k), str) or not q[k].strip():
             raise ValueError
-    for k, pattern in [("chat", r"-?[1-9][0-9]{0,18}"), ("reply_to", r"[1-9][0-9]{0,9}"),
+    for k, pattern in [("chat", r"(?:me|-?[1-9][0-9]{0,18})"), ("reply_to", r"[1-9][0-9]{0,9}"),
                        ("before", r"[1-9][0-9]{0,9}"), ("operation_id", r"[a-zA-Z0-9_-]{16,64}")]:
         if k in q and not re.fullmatch(pattern, q[k]):
             raise ValueError
@@ -53,7 +57,7 @@ def validate(q):
         raise ValueError
     if type(q.get("limit", 1)) is not int or not 1 <= q.get("limit", 1) <= 20:
         raise ValueError
-    if a == "history":
+    if a in {"history", "search_messages"}:
         start = parse_date(q["since"]) if "since" in q else None
         end = parse_date(q["until"]) if "until" in q else None
         if start and end and start >= end:
@@ -86,7 +90,8 @@ async def collect(c, q, peer):
     rows = []
     cursor = None
     async for m in c.iter_messages(peer, offset_id=int(q.get("before", 0)),
-                                   offset_date=end if "before" not in q else None, limit=cap + 1):
+                                   offset_date=end if "before" not in q else None, limit=cap + 1,
+                                   search=q.get("query")):
         if start and m.date < start:
             break
         if end and m.date >= end:
@@ -113,15 +118,60 @@ async def execute(c, q, db):
                 if len(matches) >= q.get("limit", 10):
                     break
         return outcome("OK", untrusted=True, scope="up to 100 recent dialogs", matches=matches)
-    peer = await c.get_input_entity(int(q["chat"]))
-    if str(utils.get_peer_id(peer)) != q["chat"]:
-        return outcome("TARGET_MISMATCH")
-    if action == "history":
+    if action == "search_contacts":
+        result = await c(functions.contacts.GetContactsRequest(hash=0))
+        matches = []
+        for user in getattr(result, "users", []):
+            name = " ".join(filter(None, [user.first_name, user.last_name]))
+            username = getattr(user, "username", None) or ""
+            if q["query"].casefold() in (name + " " + username).casefold():
+                matches.append(dict(chat=str(user.id), title=name[:120], username=username[:80]))
+                if len(matches) >= q.get("limit", 10):
+                    break
+        return outcome("OK", untrusted=True, matches=matches)
+    if action == "unread":
+        matches = []
+        async for d in c.iter_dialogs(limit=100):
+            if d.unread_count:
+                matches.append(dict(chat=str(d.id), title=(d.name or "")[:120], unread_count=d.unread_count))
+                if len(matches) >= q.get("limit", 10):
+                    break
+        return outcome("OK", untrusted=True, scope="up to 100 recent dialogs", matches=matches)
+    target = q["chat"]
+    if target == "me":
+        me = await c.get_me()
+        if not me or not me.is_self or me.bot:
+            return outcome("LOGIN_REQUIRED")
+        target = str(me.id)
+        peer = types.InputPeerSelf()
+    else:
+        peer = await c.get_input_entity(int(target))
+        if str(utils.get_peer_id(peer)) != target:
+            return outcome("TARGET_MISMATCH")
+    if action in {"history", "search_messages"}:
         return await collect(c, q, peer)
+    if action == "unread_messages":
+        result = await c(functions.messages.GetPeerDialogsRequest([types.InputDialogPeer(peer)]))
+        if not result.dialogs or not hasattr(result.dialogs[0], "read_inbox_max_id"):
+            return outcome("READ_FAILED")
+        dialog = result.dialogs[0]
+        if dialog.unread_count == 0:
+            return outcome("OK", untrusted=True, messages=[], unread_count=0)
+        rows = []
+        async for m in c.iter_messages(peer, min_id=dialog.read_inbox_max_id, limit=100):
+            if m.out:
+                continue
+            body = m.raw_text or ""
+            rows.append(dict(id=str(m.id), date=m.date.isoformat(), text=body[:450],
+                             truncated=len(body) > 450, media=bool(m.media)))
+            if len(rows) >= q.get("limit", 10):
+                break
+        return outcome("OK", untrusted=True, messages=rows, unread_count=dialog.unread_count,
+                       scope="up to 100 newest messages")
     rid = int(q.get("reply_to", 0))
     if rid:
         parent = await c.get_messages(peer, ids=rid)
-        if not parent or parent.id != rid or str(parent.chat_id) != q["chat"]:
+        if not parent or parent.id != rid or str(parent.chat_id) != target:
             return outcome("REPLY_TARGET_NOT_FOUND")
     if action == "save_draft":
         old = await c(functions.messages.GetPeerDialogsRequest([types.InputDialogPeer(peer)]))
@@ -137,7 +187,7 @@ async def execute(c, q, db):
     else:
         sent = await c.send_message(peer, q["text"], reply_to=rid or None, parse_mode=None,
                                     link_preview=False, clear_draft=False)
-        if getattr(sent, "id", None) and str(sent.chat_id) == q["chat"]:
+        if getattr(sent, "id", None) and str(sent.chat_id) == target:
             state, mid = "SENT", str(sent.id)
     db.execute("UPDATE ops SET state=?,msg=? WHERE op=?", (state, mid, op))
     return outcome(state, operation_id=op, message_id=mid)

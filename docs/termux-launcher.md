@@ -33,3 +33,7 @@ Revoke the permission in Android app settings to prevent further launches.
 Stop running jobs separately. Restore the prior Termux external apps setting
 if it was changed for this purpose, then reload settings. No Telegram login,
 session, Python runtime or service is bundled with this APK.
+
+## Version 0.3.4 candidate
+
+The settings screen displays the Termux permission and the outcome of an explicit Telegram status check alongside the existing agent state. The private client supports me, contact lookup, per-chat message search, unread dialog counts, and unread incoming messages. These are bounded read operations, preserve unread markers, and do not expose credentials. Deploy the private client before enabling the additional Hub actions. The owner deferred reboot and network interruption testing.

@@ -32,6 +32,7 @@ public final class MainActivity extends Activity {
     private EditText token;
     private CheckBox autostart;
     private TextView status;
+    private String telegramStatus = "not checked";
     private EditText localCommand;
     private EditText localActionId;
     private TextView localStatus;
@@ -403,6 +404,23 @@ public final class MainActivity extends Activity {
         status.setTextSize(14);
         status.setPadding(0, dp(18), 0, 0);
         box.addView(status);
+        Button checkTelegram = button("Check Telegram connection");
+        checkTelegram.setOnClickListener(v -> {
+            checkTelegram.setEnabled(false);
+            telegramStatus = "checking";
+            refreshStatus();
+            new Thread(() -> {
+                String result = TelegramResult.call(getApplicationContext(),
+                        statusRequest())
+                        .optString("status", "OUTCOME_UNKNOWN");
+                runOnUiThread(() -> {
+                    telegramStatus = result;
+                    checkTelegram.setEnabled(true);
+                    refreshStatus();
+                });
+            }, "telegram-status").start();
+        });
+        box.addView(checkTelegram);
         ModelLabPanel.attach(this, box, persianAsr);
         return scroll;
     }
@@ -575,6 +593,14 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private org.json.JSONObject statusRequest() {
+        try {
+            return new org.json.JSONObject().put("action", "status");
+        } catch (org.json.JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
     private void refreshStatus() {
         if (status == null) return;
         String permission;
@@ -590,7 +616,10 @@ public final class MainActivity extends Activity {
                 + "Android: " + Build.VERSION.RELEASE + " / API " + Build.VERSION.SDK_INT + "\n"
                 + permission + "\n"
                 + "Hub config: " + (config.ready() ? "ready" : "incomplete") + "\n"
-                + "Agent: " + AgentService.runtimeState;
+                + "Agent: " + AgentService.runtimeState + "\n"
+                + "Termux launcher permission: " + (checkSelfPermission(TelegramResult.PERMISSION)
+                    == PackageManager.PERMISSION_GRANTED ? "granted" : "not granted") + "\n"
+                + "Telegram (last manual check): " + telegramStatus;
         status.setText(text);
     }
 
