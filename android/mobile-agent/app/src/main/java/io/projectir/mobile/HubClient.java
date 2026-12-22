@@ -254,7 +254,7 @@ public final class HubClient {
                     scheduleReconnect(401);
                     return false;
                 default:
-                    store.discardPending();
+                    if (!store.discardPending(config.pendingToken)) return false;
                     enrollmentPending = false;
                     state("enroll-refused:HTTP" + status);
                     Log.w(TAG, "enrollment refused: HTTP" + status);

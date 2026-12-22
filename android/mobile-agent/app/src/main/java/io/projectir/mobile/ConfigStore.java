@@ -30,6 +30,8 @@ public final class ConfigStore {
     private static final String PREF_PENDING = "pending_enrollment_enc";
     private static final String PREF_AUTOSTART = "autostart";
 
+    private static final Object CREDENTIAL_LOCK = new Object();
+
     private final Context context;
     private final SharedPreferences prefs;
 
@@ -59,44 +61,51 @@ public final class ConfigStore {
 
     /** The Hub accepted the pending token: make it the device credential. */
     public boolean promotePending(String token) {
-        // A newer enrollment may have been saved while this one was in flight.
-        if (!token.equals(load().pendingToken)) return false;
-        return prefs.edit()
-                .putString(PREF_TOKEN, encryptToken(token))
-                .remove(PREF_PENDING)
-                .commit();
+        synchronized (CREDENTIAL_LOCK) {
+            if (!token.equals(load().pendingToken)) return false;
+            return prefs.edit()
+                    .putString(PREF_TOKEN, encryptToken(token))
+                    .remove(PREF_PENDING)
+                    .commit();
+        }
     }
 
-    /** The Hub refused the enrollment for good. Any earlier token is kept. */
-    public void discardPending() {
-        prefs.edit().remove(PREF_PENDING).commit();
+    /** A refusal only applies to the credential submitted by this request. */
+    public boolean discardPending(String token) {
+        synchronized (CREDENTIAL_LOCK) {
+            if (!token.equals(load().pendingToken)) return false;
+            return prefs.edit().remove(PREF_PENDING).commit();
+        }
     }
 
     /** credentialOrBlank: a one-time enrollment code (pir1....), a device token, or blank to keep. */
     public void save(String hubUrl, String deviceId, String credentialOrBlank, boolean autostart) {
-        String device = normalizeDevice(deviceId);
-        String hub = normalizeHub(hubUrl);
-        SharedPreferences.Editor editor = prefs.edit()
-                .putString(PREF_HUB, hub)
-                .putBoolean(PREF_AUTOSTART, autostart);
-        // A token belongs to the Hub that accepted it; never present it to another host.
-        if (!hub.equals(prefs.getString(PREF_HUB, hub))) {
-            editor.remove(PREF_TOKEN).remove(PREF_PENDING);
-        }
-        if (HubEnrollment.looksLikeCode(credentialOrBlank)) {
-            String code = credentialOrBlank.trim();
-            String bound = HubEnrollment.deviceOf(code);
-            if (bound == null) throw new IllegalArgumentException("invalid enrollment code");
-            if (!bound.equals(device)) {
-                throw new IllegalArgumentException("enrollment code is for device " + bound);
+        synchronized (CREDENTIAL_LOCK) {
+            String device = normalizeDevice(deviceId);
+            String hub = normalizeHub(hubUrl);
+            SharedPreferences.Editor editor = prefs.edit()
+                    .putString(PREF_HUB, hub)
+                    .putBoolean(PREF_AUTOSTART, autostart);
+            // A credential belongs to the Hub and device ID that accepted it.
+            if (!hub.equals(prefs.getString(PREF_HUB, hub))
+                    || !device.equals(prefs.getString(PREF_DEVICE, "s26"))) {
+                editor.remove(PREF_TOKEN).remove(PREF_PENDING);
             }
-            editor.putString(PREF_PENDING,
-                    encryptToken(code + " " + HubEnrollment.newToken(new SecureRandom())));
-        } else if (credentialOrBlank != null && !credentialOrBlank.isBlank()) {
-            editor.putString(PREF_TOKEN, encryptToken(credentialOrBlank.trim()));
-            editor.remove(PREF_PENDING);
+            if (HubEnrollment.looksLikeCode(credentialOrBlank)) {
+                String code = credentialOrBlank.trim();
+                String bound = HubEnrollment.deviceOf(code);
+                if (bound == null) throw new IllegalArgumentException("invalid enrollment code");
+                if (!bound.equals(device)) {
+                    throw new IllegalArgumentException("enrollment code is for device " + bound);
+                }
+                editor.putString(PREF_PENDING,
+                        encryptToken(code + " " + HubEnrollment.newToken(new SecureRandom())));
+            } else if (credentialOrBlank != null && !credentialOrBlank.isBlank()) {
+                editor.putString(PREF_TOKEN, encryptToken(credentialOrBlank.trim()));
+                editor.remove(PREF_PENDING);
+            }
+            editor.putString(PREF_DEVICE, device).apply();
         }
-        editor.putString(PREF_DEVICE, device).apply();
     }
 
     public boolean importBootstrapIfPresent() {
