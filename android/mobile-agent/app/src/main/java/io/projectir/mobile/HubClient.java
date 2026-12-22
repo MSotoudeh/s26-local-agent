@@ -42,6 +42,8 @@ public final class HubClient {
     }
 
     private final ConfigStore store;
+    private final Context app;
+    private final AtomicBoolean telegramBusy = new AtomicBoolean();
     private final ConfigStore.Config config;
     private final String agentVersion;
     private final StateListener stateListener;
@@ -80,6 +82,7 @@ public final class HubClient {
             };
 
     public HubClient(Context context, ConfigStore.Config config, StateListener stateListener) {
+        this.app = context.getApplicationContext();
         this.store = new ConfigStore(context);
         this.config = config;
         this.token = config.token;
@@ -393,6 +396,11 @@ public final class HubClient {
 
     private JSONObject executeLocalExec(JSONObject args) throws Exception {
         String command = args.optString("command", "");
+        if ("ir-termux telegram-status".equals(command)) {
+            String state = TelegramResult.call(app, new JSONObject().put("action", "status")).getString("status");
+            return new JSONObject().put("stdout", state).put("stderr", "")
+                    .put("exit_code", "READY".equals(state) ? 0 : 1).put("timed_out", false);
+        }
         String cwd = args.isNull("cwd") ? "" : args.optString("cwd", "");
         int timeout = Math.max(1, Math.min(args.optInt("timeout_seconds", 60), 300));
         Map<String, Object> env = new LinkedHashMap<>();
@@ -454,7 +462,30 @@ public final class HubClient {
         public void onMessage(WebSocket webSocket, String text) {
             try {
                 JSONObject payload = new JSONObject(text);
-                if ("job".equals(payload.optString("type"))) {
+                if ("telegram".equals(payload.optString("type")) && current == this) {
+                    String id = payload.getString("id");
+                    JSONObject args = payload.getJSONObject("args");
+                    if (!telegramBusy.compareAndSet(false, true)) {
+                        webSocket.send(new JSONObject().put("type", "telegram_result").put("id", id)
+                                .put("result", TelegramResult.status("BUSY")).toString());
+                        return;
+                    }
+                    PowerManager.WakeLock lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "projectir:telegram");
+                    lock.acquire(26000L);
+                    jobs.execute(() -> {
+                        try {
+                            if (current != this) return;
+                            JSONObject reply = TelegramResult.call(app, args);
+                            if (current == this) webSocket.send(new JSONObject().put("type", "telegram_result")
+                                    .put("id", id).put("result", reply).toString());
+                        } catch (Exception ignored) {
+                            // Never replay an indeterminate call on a replacement socket.
+                        } finally {
+                            telegramBusy.set(false);
+                            if (lock.isHeld()) lock.release();
+                        }
+                    });
+                } else if ("job".equals(payload.optString("type"))) {
                     handleJob(payload);
                 }
             } catch (Exception e) {

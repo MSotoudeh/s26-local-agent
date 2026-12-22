@@ -32,6 +32,7 @@ public final class MainActivity extends Activity {
     private EditText token;
     private CheckBox autostart;
     private TextView status;
+    private String telegramStatus = "not checked";
     private EditText localCommand;
     private EditText localActionId;
     private TextView localStatus;
@@ -354,6 +355,23 @@ public final class MainActivity extends Activity {
         save.setOnClickListener(v -> saveConfiguration());
         box.addView(save);
 
+        Button termux = button("Allow Termux launcher (optional)");
+        termux.setOnClickListener(v -> {
+            if (checkSelfPermission(TelegramResult.PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+                toast("Termux permission already granted");
+                return;
+            }
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Allow the Telegram launcher?")
+                    .setMessage("Android grants broad Termux command access. This version only "
+                            + "requests the fixed private Telegram launcher for Hub shell clients. "
+                            + "Termux must also allow external apps. Revoke in Android app permissions.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Request permission", (dialog, which) ->
+                            requestPermissions(new String[]{TelegramResult.PERMISSION}, 41003))
+                    .show();
+        });
+        box.addView(termux);
         Button grant = button("Grant / refresh Shizuku permission");
         grant.setOnClickListener(v -> {
             try {
@@ -386,6 +404,23 @@ public final class MainActivity extends Activity {
         status.setTextSize(14);
         status.setPadding(0, dp(18), 0, 0);
         box.addView(status);
+        Button checkTelegram = button("Check Telegram connection");
+        checkTelegram.setOnClickListener(v -> {
+            checkTelegram.setEnabled(false);
+            telegramStatus = "checking";
+            refreshStatus();
+            new Thread(() -> {
+                String result = TelegramResult.call(getApplicationContext(),
+                        statusRequest())
+                        .optString("status", "OUTCOME_UNKNOWN");
+                runOnUiThread(() -> {
+                    telegramStatus = result;
+                    checkTelegram.setEnabled(true);
+                    refreshStatus();
+                });
+            }, "telegram-status").start();
+        });
+        box.addView(checkTelegram);
         ModelLabPanel.attach(this, box, persianAsr);
         return scroll;
     }
@@ -558,6 +593,14 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private org.json.JSONObject statusRequest() {
+        try {
+            return new org.json.JSONObject().put("action", "status");
+        } catch (org.json.JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
     private void refreshStatus() {
         if (status == null) return;
         String permission;
@@ -573,7 +616,10 @@ public final class MainActivity extends Activity {
                 + "Android: " + Build.VERSION.RELEASE + " / API " + Build.VERSION.SDK_INT + "\n"
                 + permission + "\n"
                 + "Hub config: " + (config.ready() ? "ready" : "incomplete") + "\n"
-                + "Agent: " + AgentService.runtimeState;
+                + "Agent: " + AgentService.runtimeState + "\n"
+                + "Termux launcher permission: " + (checkSelfPermission(TelegramResult.PERMISSION)
+                    == PackageManager.PERMISSION_GRANTED ? "granted" : "not granted") + "\n"
+                + "Telegram (last manual check): " + telegramStatus;
         status.setText(text);
     }
 

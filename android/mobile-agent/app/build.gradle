@@ -8,8 +8,8 @@ android {
         applicationId "io.projectir.mobile"
         minSdk 30
         targetSdk 37
-        versionCode 4
-        versionName "0.3.1"
+        versionCode 7
+        versionName "0.3.4"
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
