@@ -126,3 +126,34 @@ For the additional JVM suite compile HubWorkspace.java and
 tests/workspace/HubWorkspaceTest.java with org.json:json:20250517
 (SHA256 3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796)
 and run io.projectir.mobile.HubWorkspaceTest with java -ea.
+
+## Shared phone panel (0.4.0)
+
+On the unlocked phone, open **Open phone panel** and choose viewing or interaction.
+This session exposes only the dedicated panel. The caller cannot see notifications,
+other apps, other agent screens or any private fields. The panel contains a device
+overview, battery page, details page and disposable note. Leaving the panel,
+locking the device or reaching ten minutes ends access. Use **Stop sharing and close**
+to finish earlier. No Android permission is added.
+
+Hub permissions are mobile_view and optional mobile_control. Verify the device
+selection and the connection's advertised tools. Use an owner grant or a custom
+grant with the appropriate selections. Include status for capability discovery.
+Ordinary existing grants do not inherit new permissions.
+
+Read mobile_ui_tree before interacting. The revision is consumed on each action.
+Only mobile_screenshot returns image content. Its bitmap is rendered from the panel
+viewport. Use logical coordinates from the tree for mobile_tap. Prefer the visible
+element ID with mobile_click_element. mobile_swipe scrolls one page up or down.
+mobile_type replaces a scratch note (up to 512 UTF-16 units). Never enter secrets.
+mobile_back navigates home or closes sharing from home. mobile_launch_app requests
+battery_settings, calculator or clock and ends sharing. No action targets the newly
+opened app. Requests use the active socket only and are not queued or replayed.
+
+### Acceptance checks
+
+With sharing closed expect PANEL_CLOSED. With view only, verify the bounds and JPEG,
+then expect VIEW_ONLY on a mutation. In interaction mode, navigate to Battery by
+element, try the old revision (STALE_REVISION), navigate back, scroll both ways,
+set a Unicode note and read it. Leave the panel and verify a fresh tree is denied.
+The Hub heartbeat may lag the actual session. A tool timeout is indeterminate.

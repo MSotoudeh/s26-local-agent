@@ -166,6 +166,9 @@ public final class MainActivity extends Activity {
         TextView subtitle = new TextView(this);
         subtitle.setText("Native outbound Android executor — no PC required after bootstrap.");
         box.addView(subtitle);
+        Button panel=button("Open phone panel");
+        panel.setOnClickListener(v -> startActivity(new Intent(this,MobilePanel.class)));
+        box.addView(panel);
         assistantVoiceBanner = new TextView(this);
         assistantVoiceBanner.setTextSize(17);
         assistantVoiceBanner.setPadding(0, dp(12), 0, dp(8));
