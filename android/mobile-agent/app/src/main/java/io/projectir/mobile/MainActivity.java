@@ -421,6 +421,18 @@ public final class MainActivity extends Activity {
             }, "telegram-status").start();
         });
         box.addView(checkTelegram);
+        Button files = button("Review Hub text files");
+        files.setOnClickListener(v -> showExchange());
+        box.addView(files);
+        Button manageApps = button("Manage apps in Android settings");
+        manageApps.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));
+            } catch (android.content.ActivityNotFoundException e) {
+                toast("App settings unavailable");
+            }
+        });
+        box.addView(manageApps);
         ModelLabPanel.attach(this, box, persianAsr);
         return scroll;
     }
@@ -601,6 +613,36 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void showExchange() {
+        java.io.File root = new java.io.File(getNoBackupFilesDir(), "hub-exchange");
+        java.io.File[] files = root.listFiles(f -> f.isFile() && !f.isHidden()
+                && !java.nio.file.Files.isSymbolicLink(f.toPath()));
+        if (files == null || files.length == 0) {
+            toast("No Hub text files");
+            return;
+        }
+        java.util.Arrays.sort(files);
+        String[] names = new String[files.length];
+        for (int i = 0; i < files.length; i++) names[i] = files[i].getName();
+        new android.app.AlertDialog.Builder(this).setTitle("Hub text files")
+            .setItems(names, (dialog, index) -> {
+                java.io.File file = files[index];
+                try {
+                    String content = new String(java.nio.file.Files.readAllBytes(file.toPath()),
+                            java.nio.charset.StandardCharsets.UTF_8);
+                    new android.app.AlertDialog.Builder(this).setTitle(file.getName())
+                        .setMessage(content).setPositiveButton("Close", null)
+                        .setNeutralButton("Remove...", (d, w) -> new android.app.AlertDialog.Builder(this)
+                            .setTitle("Remove " + file.getName() + "?")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Remove", (x, y) -> toast(file.delete() ? "Removed" : "Could not remove"))
+                            .show()).show();
+                } catch (java.io.IOException e) {
+                    toast("Cannot read this file");
+                }
+            }).setNegativeButton("Close", null).show();
+    }
+
     private void refreshStatus() {
         if (status == null) return;
         String permission;
@@ -619,6 +661,7 @@ public final class MainActivity extends Activity {
                 + "Agent: " + AgentService.runtimeState + "\n"
                 + "Termux launcher permission: " + (checkSelfPermission(TelegramResult.PERMISSION)
                     == PackageManager.PERMISSION_GRANTED ? "granted" : "not granted") + "\n"
+                + "UI bridge: " + (UiAccessibilityService.instance() != null ? "ready" : "not connected") + "\n"
                 + "Telegram (last manual check): " + telegramStatus;
         status.setText(text);
     }
