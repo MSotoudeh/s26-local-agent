@@ -316,6 +316,7 @@ public final class HubClient {
                             .put("exec")
                             .put("workspace-v1")
                             .put("workspace-v2")
+                            .put("panel-v1")
                             .put("workspace-batch-v2")
                             .put("workspace-batch-v1")
                             .put("android")
@@ -334,6 +335,7 @@ public final class HubClient {
                     .put("device_id", config.deviceId)
                     .put("jobs_completed", completed.get())
                     .put("jobs_failed", failed.get())
+                    .put("panel_active", MobilePanel.active())
                     .put("ui_bridge_ready", UiAccessibilityService.instance() != null)
                     .put("shizuku_running", shell.isShizukuRunning())
                     .put("shizuku_uid", shell.shizukuUid())
@@ -471,7 +473,15 @@ public final class HubClient {
         public void onMessage(WebSocket webSocket, String text) {
             try {
                 JSONObject payload = new JSONObject(text);
-                if ("telegram".equals(payload.optString("type")) && current == this) {
+                if ("mobile_ui".equals(payload.optString("type")) && current == this) {
+                    String id=payload.getString("id");
+                    MobilePanel.dispatch(payload.getJSONObject("args"),()->current==this && !stopped.get(),result->{
+                        try {
+                            webSocket.send(new JSONObject().put("type","mobile_ui_result")
+                                .put("id",id).put("result",result).toString());
+                        } catch(Exception ignored) { /* Ephemeral responses never enter the outbox. */ }
+                    });
+                } else if ("telegram".equals(payload.optString("type")) && current == this) {
                     String id = payload.getString("id");
                     JSONObject args = payload.getJSONObject("args");
                     if (!telegramBusy.compareAndSet(false, true)) {
