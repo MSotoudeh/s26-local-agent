@@ -84,3 +84,25 @@ On Ops use:
 The canonical JDK lives under `%LOCALAPPDATA%\ProjectIR\toolchains`; generated build state and `local.properties` stay outside Git.
 
 For bootstrap and full architecture/validation details, see `../../docs/android-agent/overview.md`.
+
+## Android 0.3.5
+
+The connected Android client advertises workspace-v1 and workspace-batch-v1.
+Request Hub status with capability_protocol=1 and telegram_protocol=1. Older
+Hubs can omit these fields. A missing or unknown response is inconclusive.
+A shell grant and an active Accessibility service are independent. Check
+shell_ready and ui_bridge_ready separately. No additional permission is granted.
+
+Use file_read list on ".". Use stat or read on a single ASCII filename.
+Use file_write write with rewrite or append for UTF-8 text. The exchange
+folder holds 128 files of up to 32768 bytes each under app no-backup storage.
+Review or remove individual files locally in Review Hub text files. No
+absolute paths, symlinks, subfolders, arbitrary storage or remote deletion.
+Use remote_batch with 1 to 8 sequential remote_path_list, remote_path_stat
+or remote_file_read operations and unique ids. Writes and nesting are rejected.
+App management opens the Android system settings from a local button.
+
+For the additional JVM suite compile HubWorkspace.java and
+tests/workspace/HubWorkspaceTest.java with org.json:json:20250517
+(SHA256 3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796)
+and run io.projectir.mobile.HubWorkspaceTest with java -ea.

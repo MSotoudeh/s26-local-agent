@@ -43,6 +43,7 @@ public final class HubClient {
 
     private final ConfigStore store;
     private final Context app;
+    private HubWorkspace workspace;
     private final AtomicBoolean telegramBusy = new AtomicBoolean();
     private final ConfigStore.Config config;
     private final String agentVersion;
@@ -313,6 +314,8 @@ public final class HubClient {
                     .put("model", Build.MODEL)
                     .put("capabilities", new JSONArray()
                             .put("exec")
+                            .put("workspace-v1")
+                            .put("workspace-batch-v1")
                             .put("android")
                             .put("shizuku-user-service"));
             send(hello);
@@ -329,6 +332,7 @@ public final class HubClient {
                     .put("device_id", config.deviceId)
                     .put("jobs_completed", completed.get())
                     .put("jobs_failed", failed.get())
+                    .put("ui_bridge_ready", UiAccessibilityService.instance() != null)
                     .put("shizuku_running", shell.isShizukuRunning())
                     .put("shizuku_uid", shell.shizukuUid())
                     .put("shizuku_permission", shell.hasPermission())
@@ -361,10 +365,8 @@ public final class HubClient {
         jobLock.acquire((job.optInt("timeout_seconds", 60) + 30) * 1000L);
         jobs.execute(() -> {
             try {
-                if (!"local_exec".equals(tool)) {
-                    throw new IllegalArgumentException("unsupported Android agent tool: " + tool);
-                }
-                JSONObject result = executeLocalExec(args);
+                JSONObject result = "local_exec".equals(tool)
+                        ? executeLocalExec(args) : workspace().run(tool, args);
                 sendResult(jobId, new JSONObject()
                         .put("type", "result")
                         .put("job_id", jobId)
@@ -392,6 +394,11 @@ public final class HubClient {
     private void sendResult(String jobId, JSONObject result) {
         outbox.add(jobId, result.toString(), SystemClock.elapsedRealtime());
         if (!send(result)) Log.w(TAG, "connection lost; result will be sent after reconnecting");
+    }
+
+    private synchronized HubWorkspace workspace() throws java.io.IOException {
+        if (workspace == null) workspace = new HubWorkspace(app.getNoBackupFilesDir().toPath());
+        return workspace;
     }
 
     private JSONObject executeLocalExec(JSONObject args) throws Exception {
