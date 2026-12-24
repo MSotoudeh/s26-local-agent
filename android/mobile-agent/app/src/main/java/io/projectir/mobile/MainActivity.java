@@ -424,6 +424,12 @@ public final class MainActivity extends Activity {
         Button files = button("Review Hub text files");
         files.setOnClickListener(v -> showExchange());
         box.addView(files);
+        Button pick = button("Import a text copy for Hub access");
+        pick.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+            .setTitle("Share a copy with Hub file readers?")
+            .setMessage("Choose one UTF-8 document up to 1 MiB. The original stays outside the workspace.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Choose file",(d,w)->pickText()).show());
+        box.addView(pick);
         Button manageApps = button("Manage apps in Android settings");
         manageApps.setOnClickListener(v -> {
             try {
@@ -613,34 +619,86 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private static final int IMPORT_TEXT=42101, EXPORT_TEXT=42102;
+    private String pendingExport;
+
+    private void pickText() {
+        Intent open=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/*");
+        startActivityForResult(open, IMPORT_TEXT);
+    }
+
     private void showExchange() {
-        java.io.File root = new java.io.File(getNoBackupFilesDir(), "hub-exchange");
-        java.io.File[] files = root.listFiles(f -> f.isFile() && !f.isHidden()
-                && !java.nio.file.Files.isSymbolicLink(f.toPath()));
-        if (files == null || files.length == 0) {
-            toast("No Hub text files");
-            return;
-        }
-        java.util.Arrays.sort(files);
-        String[] names = new String[files.length];
-        for (int i = 0; i < files.length; i++) names[i] = files[i].getName();
-        new android.app.AlertDialog.Builder(this).setTitle("Hub text files")
-            .setItems(names, (dialog, index) -> {
-                java.io.File file = files[index];
-                try {
-                    String content = new String(java.nio.file.Files.readAllBytes(file.toPath()),
-                            java.nio.charset.StandardCharsets.UTF_8);
-                    new android.app.AlertDialog.Builder(this).setTitle(file.getName())
-                        .setMessage(content).setPositiveButton("Close", null)
-                        .setNeutralButton("Remove...", (d, w) -> new android.app.AlertDialog.Builder(this)
-                            .setTitle("Remove " + file.getName() + "?")
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Remove", (x, y) -> toast(file.delete() ? "Removed" : "Could not remove"))
-                            .show()).show();
-                } catch (java.io.IOException e) {
-                    toast("Cannot read this file");
+        java.io.File root=new java.io.File(getNoBackupFilesDir(),"hub-exchange");
+        if (!root.isDirectory()) { toast("No Hub text files"); return; }
+        try (java.util.stream.Stream<java.nio.file.Path> paths=java.nio.file.Files.walk(root.toPath(),8)) {
+            String[] names=paths.filter(p -> java.nio.file.Files.isRegularFile(p,java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                    && !p.getFileName().toString().startsWith("."))
+                    .map(p -> root.toPath().relativize(p).toString()).sorted().toArray(String[]::new);
+            if (names.length==0) { toast("No Hub text files"); return; }
+            new android.app.AlertDialog.Builder(this).setTitle("Hub text files")
+                .setItems(names,(dialog,index)->reviewFile(root,names[index]))
+                .setNegativeButton("Close",null).show();
+        } catch (Exception e) { toast("Cannot list files"); }
+    }
+
+    private void reviewFile(java.io.File root,String name) {
+        java.io.File file=new java.io.File(root,name);
+        try {
+            String data;
+            try (java.io.InputStream input=new java.io.FileInputStream(file)) {
+                data=HubWorkspace.importText(input);
+            }
+            String preview=data.length()>4000?data.substring(0,4000)+"\n[Preview only]":data;
+            new android.app.AlertDialog.Builder(this).setTitle(name).setMessage(preview)
+                .setPositiveButton("Export copy",(d,w)->{
+                    pendingExport=data;
+                    Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TITLE,file.getName());
+                    startActivityForResult(create,EXPORT_TEXT);
+                })
+                .setNegativeButton("Close",null)
+                .setNeutralButton("Remove...",(d,w)->new android.app.AlertDialog.Builder(this)
+                    .setTitle("Remove "+file.getName()+"?").setNegativeButton("Cancel",null)
+                    .setPositiveButton("Remove",(x,y)->toast(file.delete()?"Removed":"Could not remove")).show())
+                .show();
+        } catch (Exception e) { toast("Cannot read file"); }
+    }
+
+    @Override protected void onActivityResult(int request,int result,Intent intent) {
+        super.onActivityResult(request,result,intent);
+        if (request!=IMPORT_TEXT && request!=EXPORT_TEXT) return;
+        String snapshot=pendingExport;
+        pendingExport=null;
+        if (result!=RESULT_OK || intent==null || intent.getData()==null) return;
+        android.net.Uri uri=intent.getData();
+        if (!"content".equals(uri.getScheme())) { toast("Select an Android document"); return; }
+        new Thread(()->{
+            try {
+                String message;
+                if (request==IMPORT_TEXT) {
+                    String name="import-"+java.util.UUID.randomUUID()+".txt";
+                    try (java.io.InputStream in=getContentResolver().openInputStream(uri)) {
+                        if (in==null) throw new java.io.IOException();
+                        String data=HubWorkspace.importText(in);
+                        new HubWorkspace(getNoBackupFilesDir().toPath()).run("local_file_write",
+                            new org.json.JSONObject().put("path",name).put("content",data));
+                    }
+                    message="Imported as "+name;
+                } else {
+                    if (snapshot==null) throw new java.io.IOException();
+                    try (java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")) {
+                        if (out==null) throw new java.io.IOException();
+                        out.write(snapshot.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                    message="Exported a copy";
                 }
-            }).setNegativeButton("Close", null).show();
+                runOnUiThread(()->toast(message));
+            } catch (Exception e) {
+                runOnUiThread(()->toast("Transfer failed. Choose UTF-8 text up to 1 MiB and retry."));
+            }
+        },"document-copy").start();
     }
 
     private void refreshStatus() {

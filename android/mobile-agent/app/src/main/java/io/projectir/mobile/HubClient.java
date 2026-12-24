@@ -315,6 +315,8 @@ public final class HubClient {
                     .put("capabilities", new JSONArray()
                             .put("exec")
                             .put("workspace-v1")
+                            .put("workspace-v2")
+                            .put("workspace-batch-v2")
                             .put("workspace-batch-v1")
                             .put("android")
                             .put("shizuku-user-service"));

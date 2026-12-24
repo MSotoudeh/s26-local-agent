@@ -85,6 +85,26 @@ The canonical JDK lives under `%LOCALAPPDATA%\ProjectIR\toolchains`; generated b
 
 For bootstrap and full architecture/validation details, see `../../docs/android-agent/overview.md`.
 
+## Android 0.3.6
+
+Check capability_protocol 1 on Hub status. This build retains the v1 flags and
+adds workspace-v2 and workspace-batch-v2. UTF-8 filenames accept letters,
+numbers, spaces and common punctuation. Use relative paths up to 8 levels,
+512 entries, 1 MiB per file and 32 MiB total. List "." with depth 1 through 8.
+Create a folder with mkdir or write a file with create_parents. For paged text
+reads keep the same line range when resuming next_offset_chars (UTF-16 units).
+When next_offset_lines appears, advance offset_lines and reset offset_chars.
+A truncated directory listing can be narrowed by listing a subdirectory.
+
+Sequential batches support up to 64 reads, stats, lists, writes and mkdirs.
+Parallel batches support reads, stats and lists with up to 4 workers. Unsupported
+steps are rejected up front. A runtime error does not undo earlier writes.
+Check every result and do not replay uncertain appends.
+
+Use the local import button to select a UTF-8 document with Android's picker.
+The agent stores a new copy. Review Hub text files lets the owner preview,
+export and remove files. No device-wide storage grant is required.
+
 ## Android 0.3.5
 
 The connected Android client advertises workspace-v1 and workspace-batch-v1.
